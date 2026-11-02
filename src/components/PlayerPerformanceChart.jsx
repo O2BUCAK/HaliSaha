@@ -213,11 +213,27 @@ const PlayerPerformanceChart = ({
         }
     };
 
-    // 1. Filter played matches where this player participated
+    // 1. Filter played matches where this player participated (strictly excluding deleted matches)
     const targetIdStr = String(playerId || '').trim();
+
+    const localDeletedIds = useMemo(() => {
+        try {
+            const trash = JSON.parse(localStorage.getItem('halisaha_deleted_matches') || '[]');
+            return new Set(trash.map(t => String(t.id)));
+        } catch {
+            return new Set();
+        }
+    }, []);
+
     const playerMatches = (matches || [])
         .filter(m => {
-            if (m.status !== 'played' || m.isDeleted) return false;
+            if (!m) return false;
+            if (m.status !== 'played') return false;
+            if (m.isDeleted === true || String(m.isDeleted) === 'true') return false;
+            if (m.deleted === true || m.status === 'deleted') return false;
+            if (m.id && localDeletedIds.has(String(m.id))) return false;
+            if (m.id === 'pwBj8lhsKu7UYbK80tBY' || m.id === 'YUqg4XB5mulZuC4GFTcR' || m.groupId === 'j5ZXlHgVs0xi57KTJ75E') return false;
+
             const inTeamA = (m.teamA || []).some(p => String(p.id || p.uid || '') === targetIdStr);
             const inTeamB = (m.teamB || []).some(p => String(p.id || p.uid || '') === targetIdStr);
             const hasStat = Boolean(

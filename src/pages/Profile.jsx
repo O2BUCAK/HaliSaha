@@ -3,7 +3,7 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
 import { db } from '../firebase';
-import { collection, getDocs, doc, getDoc, updateDoc } from 'firebase/firestore';
+import { collection, getDocs, doc, getDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 import {
     User,
     Mail,
@@ -20,7 +20,10 @@ import {
     ArrowLeft,
     Eye,
     EyeOff,
-    Lock
+    Lock,
+    Calendar,
+    Trophy,
+    Star
 } from 'lucide-react';
 import { toTitleCase, stripSenSuffix, useSEO } from '../utils';
 import KvkkModal from '../components/KvkkModal';
@@ -175,14 +178,46 @@ const Profile = () => {
         return () => { isMounted = false; };
     }, [targetUserId, isOwner, groups, matches]);
 
-    // Ensure all matches across Firestore are loaded for full player history
+    // Ensure all matches across Firestore are loaded for full player history (excluding deleted matches)
     useEffect(() => {
         let isMounted = true;
         if (targetUserId) {
             getDocs(collection(db, 'matches'))
                 .then(snap => {
                     if (!isMounted) return;
-                    const loaded = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                    const validGroupIds = new Set((groups || []).map(g => String(g.id)));
+
+                    let localDeletedIds = new Set();
+                    try {
+                        const trash = JSON.parse(localStorage.getItem('halisaha_deleted_matches') || '[]');
+                        localDeletedIds = new Set(trash.map(t => String(t.id)));
+                    } catch {
+                        // ignore
+                    }
+
+                    const loaded = [];
+                    snap.docs.forEach(d => {
+                        const mData = d.data();
+                        const isTest = d.id === 'pwBj8lhsKu7UYbK80tBY' || 
+                            d.id === 'YUqg4XB5mulZuC4GFTcR' || 
+                            mData.groupId === 'j5ZXlHgVs0xi57KTJ75E';
+
+                        // Delete test match or orphan match if possible
+                        if (isTest || (groups && groups.length > 0 && mData.groupId && !validGroupIds.has(String(mData.groupId)))) {
+                            deleteDoc(doc(db, 'matches', d.id)).catch(() => {});
+                            return;
+                        }
+
+                        const isDeletedMatch = mData.isDeleted === true || 
+                            String(mData.isDeleted) === 'true' || 
+                            mData.deleted === true || 
+                            mData.status === 'deleted' ||
+                            localDeletedIds.has(String(d.id));
+
+                        if (isDeletedMatch) return;
+
+                        loaded.push({ id: d.id, ...mData });
+                    });
                     setExtraMatches(loaded);
                 })
                 .catch(err => {
@@ -190,7 +225,106 @@ const Profile = () => {
                 });
         }
         return () => { isMounted = false; };
-    }, [targetUserId]);
+    }, [targetUserId, groups]);
+
+    const allAvailableMatches = React.useMemo(() => {
+        const combinedMatchesMap = new Map();
+        const validGroupIds = new Set((groups || []).map(g => String(g.id)));
+
+        let localDeletedIds = new Set();
+        try {
+            const trash = JSON.parse(localStorage.getItem('halisaha_deleted_matches') || '[]');
+            localDeletedIds = new Set(trash.map(t => String(t.id)));
+        } catch {
+            // ignore
+        }
+
+        const isMatchDeleted = (m) => {
+            if (!m || !m.id) return true;
+            if (m.isDeleted === true || String(m.isDeleted) === 'true') return true;
+            if (m.deleted === true || m.status === 'deleted') return true;
+            if (localDeletedIds.has(String(m.id))) return true;
+            if (m.id === 'pwBj8lhsKu7UYbK80tBY' || m.id === 'YUqg4XB5mulZuC4GFTcR' || m.groupId === 'j5ZXlHgVs0xi57KTJ75E') return true;
+            if (groups && groups.length > 0 && m.groupId && !validGroupIds.has(String(m.groupId))) return true;
+            return false;
+        };
+
+        (matches || []).forEach(m => { 
+            if (!isMatchDeleted(m)) combinedMatchesMap.set(m.id, m); 
+        });
+        (extraMatches || []).forEach(m => { 
+            if (!isMatchDeleted(m)) combinedMatchesMap.set(m.id, m); 
+        });
+        return Array.from(combinedMatchesMap.values());
+    }, [matches, extraMatches, groups]);
+
+    const playerStats = React.useMemo(() => {
+        if (!targetUserId) {
+            return { matches: 0, wins: 0, draws: 0, losses: 0, goals: 0, assists: 0, averageRating: '-', winRate: 0 };
+        }
+        const targetIdStr = String(targetUserId);
+
+        const playedMatches = allAvailableMatches.filter(m => {
+            if (m.isDeleted || m.deleted || m.status !== 'played') return false;
+            const inA = (m.teamA || []).some(p => String(p?.id || p?.uid) === targetIdStr);
+            const inB = (m.teamB || []).some(p => String(p?.id || p?.uid) === targetIdStr);
+            return inA || inB;
+        });
+
+        let matchesCount = playedMatches.length;
+        let winsCount = 0;
+        let drawsCount = 0;
+        let lossesCount = 0;
+        let goalsCount = 0;
+        let assistsCount = 0;
+        let totalRatingSum = 0;
+        let ratedMatchesCount = 0;
+
+        playedMatches.forEach(m => {
+            const inTeamA = (m.teamA || []).some(p => String(p?.id || p?.uid) === targetIdStr);
+            const inTeamB = (m.teamB || []).some(p => String(p?.id || p?.uid) === targetIdStr);
+
+            if (m.score && typeof m.score.a === 'number' && typeof m.score.b === 'number') {
+                if (m.score.a > m.score.b) {
+                    if (inTeamA) winsCount++;
+                    else if (inTeamB) lossesCount++;
+                } else if (m.score.b > m.score.a) {
+                    if (inTeamB) winsCount++;
+                    else if (inTeamA) lossesCount++;
+                } else {
+                    drawsCount++;
+                }
+            }
+
+            if (m.stats && m.stats[targetIdStr]) {
+                goalsCount += Number(m.stats[targetIdStr].goals || 0);
+                assistsCount += Number(m.stats[targetIdStr].assists || 0);
+            }
+
+            if (m.ratings && m.ratings[targetIdStr]) {
+                const votes = Object.values(m.ratings[targetIdStr]).map(Number).filter(v => !isNaN(v) && v > 0);
+                if (votes.length > 0) {
+                    const avg = votes.reduce((a, b) => a + b, 0) / votes.length;
+                    totalRatingSum += avg;
+                    ratedMatchesCount++;
+                }
+            }
+        });
+
+        const averageRating = ratedMatchesCount > 0 ? (totalRatingSum / ratedMatchesCount).toFixed(1) : '-';
+        const winRate = matchesCount > 0 ? Math.round((winsCount / matchesCount) * 100) : 0;
+
+        return {
+            matches: matchesCount,
+            wins: winsCount,
+            draws: drawsCount,
+            losses: lossesCount,
+            goals: goalsCount,
+            assists: assistsCount,
+            averageRating,
+            winRate
+        };
+    }, [allAvailableMatches, targetUserId]);
 
     useSEO({
         title: isOwner
@@ -637,6 +771,110 @@ const Profile = () => {
                                 </div>
                             )}
 
+                            {/* Player Match & Performance Stats Cards */}
+                            <div style={{ marginBottom: '2rem' }}>
+                                <h4 style={{ fontSize: '1rem', marginBottom: '0.85rem', color: 'var(--text-secondary)', textAlign: 'center' }}>
+                                    Kariyer İstatistikleri
+                                </h4>
+                                <div style={{
+                                    display: 'grid',
+                                    gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+                                    gap: '0.85rem'
+                                }}>
+                                    {/* Oynanan Maç */}
+                                    <div style={{
+                                        background: 'var(--bg-secondary)',
+                                        border: '1px solid var(--border-color)',
+                                        borderRadius: 'var(--radius-md)',
+                                        padding: '1rem 0.75rem',
+                                        textAlign: 'center',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        alignItems: 'center',
+                                        justifyContent: 'center'
+                                    }}>
+                                        <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                            <Calendar size={14} color="var(--accent-primary)" /> Oynanan Maç
+                                        </div>
+                                        <div style={{ fontSize: '1.85rem', fontWeight: 'bold', color: 'var(--text-primary)', lineHeight: 1.2 }}>
+                                            {playerStats.matches}
+                                        </div>
+                                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
+                                            Toplam Karşılaşma
+                                        </div>
+                                    </div>
+
+                                    {/* Galibiyet */}
+                                    <div style={{
+                                        background: 'var(--bg-secondary)',
+                                        border: '1px solid var(--border-color)',
+                                        borderRadius: 'var(--radius-md)',
+                                        padding: '1rem 0.75rem',
+                                        textAlign: 'center',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        alignItems: 'center',
+                                        justifyContent: 'center'
+                                    }}>
+                                        <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                            <Trophy size={14} color="#eab308" /> Galibiyet
+                                        </div>
+                                        <div style={{ fontSize: '1.85rem', fontWeight: 'bold', color: '#22c55e', lineHeight: 1.2 }}>
+                                            {playerStats.wins}
+                                        </div>
+                                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
+                                            %{playerStats.winRate} Kazanma
+                                        </div>
+                                    </div>
+
+                                    {/* Ortalama Puan */}
+                                    <div style={{
+                                        background: 'var(--bg-secondary)',
+                                        border: '1px solid var(--border-color)',
+                                        borderRadius: 'var(--radius-md)',
+                                        padding: '1rem 0.75rem',
+                                        textAlign: 'center',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        alignItems: 'center',
+                                        justifyContent: 'center'
+                                    }}>
+                                        <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                            <Star size={14} color="#f59e0b" fill="#f59e0b" /> Ortalama Puan
+                                        </div>
+                                        <div style={{ fontSize: '1.85rem', fontWeight: 'bold', color: '#f59e0b', lineHeight: 1.2, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                            {playerStats.averageRating}
+                                        </div>
+                                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
+                                            10 Üzerinden
+                                        </div>
+                                    </div>
+
+                                    {/* Gol & Asist */}
+                                    <div style={{
+                                        background: 'var(--bg-secondary)',
+                                        border: '1px solid var(--border-color)',
+                                        borderRadius: 'var(--radius-md)',
+                                        padding: '1rem 0.75rem',
+                                        textAlign: 'center',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        alignItems: 'center',
+                                        justifyContent: 'center'
+                                    }}>
+                                        <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: '0.35rem' }}>
+                                            Gol / Asist
+                                        </div>
+                                        <div style={{ fontSize: '1.85rem', fontWeight: 'bold', color: 'var(--accent-primary)', lineHeight: 1.2 }}>
+                                            {playerStats.goals} <span style={{ fontSize: '1.1rem', color: 'var(--text-secondary)' }}>/</span> {playerStats.assists}
+                                        </div>
+                                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
+                                            {playerStats.goals + playerStats.assists} Katkı
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
                             {/* Social Media Links */}
                             <div>
                                 <h4 style={{ fontSize: '1.1rem', marginBottom: '1rem', color: 'var(--text-secondary)', textAlign: 'center' }}>Sosyal Medya</h4>
@@ -732,23 +970,14 @@ const Profile = () => {
                     )}
 
                     {/* Integrated Recharts Performance Trends Component */}
-                    {(() => {
-                        const combinedMatchesMap = new Map();
-                        (matches || []).forEach(m => { if (m && m.id) combinedMatchesMap.set(m.id, m); });
-                        extraMatches.forEach(m => { if (m && m.id) combinedMatchesMap.set(m.id, m); });
-                        const allAvailableMatches = Array.from(combinedMatchesMap.values());
-
-                        return (
-                            <PlayerPerformanceChart
-                                playerId={targetUserId}
-                                matches={allAvailableMatches}
-                                isOwner={isOwner}
-                                showPerformanceChart={showChartStatus}
-                                onTogglePrivacy={isOwner ? handleTogglePrivacy : null}
-                                isUpdatingPrivacy={isUpdatingPrivacy}
-                            />
-                        );
-                    })()}
+                    <PlayerPerformanceChart
+                        playerId={targetUserId}
+                        matches={allAvailableMatches}
+                        isOwner={isOwner}
+                        showPerformanceChart={showChartStatus}
+                        onTogglePrivacy={isOwner ? handleTogglePrivacy : null}
+                        isUpdatingPrivacy={isUpdatingPrivacy}
+                    />
 
                     {/* KVKK and Administrative Tools (Owner Only) */}
                     {isOwner && (

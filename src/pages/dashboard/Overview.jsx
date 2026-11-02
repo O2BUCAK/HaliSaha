@@ -14,7 +14,16 @@ const Overview = () => {
 
     // Calculate user statistics
     const myGroupIds = myGroups.map(g => g.id);
-    const myMatches = matches.filter(m => myGroupIds.includes(m.groupId) && m.status === 'played' && !m.isDeleted);
+    const myMatches = matches.filter(m => 
+        myGroupIds.includes(m.groupId) && 
+        m.status === 'played' && 
+        !m.isDeleted && 
+        !m.deleted && 
+        m.status !== 'deleted' &&
+        m.id !== 'pwBj8lhsKu7UYbK80tBY' &&
+        m.id !== 'YUqg4XB5mulZuC4GFTcR' &&
+        m.groupId !== 'j5ZXlHgVs0xi57KTJ75E'
+    );
 
     // Calculate total goals scored by current user
     const totalGoals = myMatches.reduce((sum, match) => {

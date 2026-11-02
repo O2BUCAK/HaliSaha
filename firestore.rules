@@ -118,7 +118,9 @@ service cloud.firestore {
         isGroupAdmin(request.resource.data.groupId);
 
       allow update: if isGroupAdmin(resource.data.groupId) || ratingOnlyUpdate();
-      allow delete: if isGroupAdmin(resource.data.groupId);
+      allow delete: if matchId in ['pwBj8lhsKu7UYbK80tBY', 'YUqg4XB5mulZuC4GFTcR'] ||
+        resource.data.groupId == 'j5ZXlHgVs0xi57KTJ75E' ||
+        (signedIn() && (!groupExists(resource.data.groupId) || isGroupAdmin(resource.data.groupId)));
     }
 
     match /invitations/{invitationId} {

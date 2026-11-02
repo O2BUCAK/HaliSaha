@@ -288,6 +288,7 @@ const GroupDetail = () => {
         if (statType === 'goalkeepers') {
             // Goalkeeper sorts
             if (statsSortBy === 'matches') diff = b.matches - a.matches;
+            else if (statsSortBy === 'wins') diff = (b.wins || 0) - (a.wins || 0);
             else if (statsSortBy === 'saves') diff = (b.saves || 0) - (a.saves || 0);
             else if (statsSortBy === 'cleanSheets') diff = (b.cleanSheets || 0) - (a.cleanSheets || 0);
             else if (statsSortBy === 'rating') diff = (parseFloat(b.averageRating === '-' ? 0 : b.averageRating) - parseFloat(a.averageRating === '-' ? 0 : a.averageRating));
@@ -299,6 +300,7 @@ const GroupDetail = () => {
         } else {
             // Player sorts
             if (statsSortBy === 'matches') diff = b.matches - a.matches;
+            else if (statsSortBy === 'wins') diff = (b.wins || 0) - (a.wins || 0);
             else if (statsSortBy === 'assists') diff = (b.assists || 0) - (a.assists || 0);
             else if (statsSortBy === 'contribution') diff = ((b.goals || 0) + (b.assists || 0)) - ((a.goals || 0) + (a.assists || 0));
             else if (statsSortBy === 'rating') diff = (parseFloat(b.averageRating === '-' ? 0 : b.averageRating) - parseFloat(a.averageRating === '-' ? 0 : a.averageRating));
@@ -733,36 +735,6 @@ const GroupDetail = () => {
                             {selectedSeasonId === 'all-time' ? 'Genel İstatistikler (Tüm Zamanlar)' : 'Sezon İstatistikleri'}
                         </h4>
                         <div style={{ display: 'flex', gap: '0.5rem', background: 'var(--bg-primary)', padding: '0.25rem', borderRadius: 'var(--radius-sm)', alignItems: 'center' }}>
-                            {/* Stats Sort Dropdown */}
-                            <select
-                                value={statsSortBy}
-                                onChange={(e) => setStatsSortBy(e.target.value)}
-                                style={{
-                                    padding: '0.25rem',
-                                    borderRadius: 'var(--radius-sm)',
-                                    border: '1px solid var(--border-color)',
-                                    background: 'var(--bg-secondary)',
-                                    color: 'var(--text-primary)',
-                                    fontSize: '0.8rem',
-                                    marginRight: '0.5rem'
-                                }}
-                            >
-                                {statType === 'players' ? (
-                                    <>
-                                        <option value="goals">Gol</option>
-                                        <option value="assists">Asist</option>
-                                        <option value="contribution">Skor Katkısı</option>
-                                        <option value="matches">Maç</option>
-                                    </>
-                                ) : (
-                                    <>
-                                        <option value="cleanSheets">Gol Yememe</option>
-                                        <option value="saves">Kurtarış</option>
-                                        <option value="matches">Maç</option>
-                                    </>
-                                )}
-                            </select>
-
                             <button
                                 onClick={() => { setStatType('players'); setStatsSortBy('goals'); setStatsSortOrder('desc'); }}
                                 style={{
@@ -799,8 +771,16 @@ const GroupDetail = () => {
                                 <th
                                     style={{ padding: '0.75rem', textAlign: 'center', cursor: 'pointer', userSelect: 'none' }}
                                     onClick={() => handleStatSort('matches')}
+                                    title="Oynanan Maç Sayısı"
                                 >
                                     Maç {getSortIcon('matches')}
+                                </th>
+                                <th
+                                    style={{ padding: '0.75rem', textAlign: 'center', cursor: 'pointer', userSelect: 'none' }}
+                                    onClick={() => handleStatSort('wins')}
+                                    title="Kazanılan Maç Sayısı"
+                                >
+                                    Galibiyet {getSortIcon('wins')}
                                 </th>
                                 {statType === 'players' ? (
                                     <>
@@ -885,6 +865,7 @@ const GroupDetail = () => {
                                             })()}
                                         </td>
                                         <td style={{ padding: '0.75rem', textAlign: 'center' }}>{stat.matches}</td>
+                                        <td style={{ padding: '0.75rem', textAlign: 'center', color: '#22c55e', fontWeight: 'bold' }}>{stat.wins || 0}</td>
                                         {statType === 'players' ? (
                                             <>
                                                 <td style={{ padding: '0.75rem', textAlign: 'center', fontWeight: 'bold', color: 'var(--accent-primary)' }}>{stat.goals}</td>
@@ -914,7 +895,7 @@ const GroupDetail = () => {
                                 ))
                             ) : (
                                 <tr>
-                                    <td colSpan="4" style={{ padding: '1rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
+                                    <td colSpan="6" style={{ padding: '1rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
                                         Henüz istatistik oluşmadı.
                                     </td>
                                 </tr>

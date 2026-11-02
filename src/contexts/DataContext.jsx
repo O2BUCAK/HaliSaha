@@ -1393,6 +1393,10 @@ export const DataProvider = ({ children }) => {
         const stats = {};
 
         matchList.forEach(match => {
+            if (!match) return;
+            if (match.isDeleted === true || String(match.isDeleted) === 'true' || match.deleted === true || match.status === 'deleted') return;
+            if (match.id === 'pwBj8lhsKu7UYbK80tBY' || match.id === 'YUqg4XB5mulZuC4GFTcR' || match.groupId === 'j5ZXlHgVs0xi57KTJ75E') return;
+
             const allPlayers = [...(match.teamA || []), ...(match.teamB || [])];
             allPlayers.forEach(player => {
                 if (!player || !player.id) return; // Safety check
@@ -1411,9 +1415,18 @@ export const DataProvider = ({ children }) => {
                 }
                 stats[player.id].matches += 1;
 
-                // Check for Clean Sheet
-                const isTeamA = (match.teamA || []).some(p => p.id === player.id);
-                const isTeamB = (match.teamB || []).some(p => p.id === player.id);
+                const playerIdStr = String(player.id);
+                // Check for Clean Sheet and Wins
+                const isTeamA = (match.teamA || []).some(p => String(p?.id || p?.uid) === playerIdStr);
+                const isTeamB = (match.teamB || []).some(p => String(p?.id || p?.uid) === playerIdStr);
+
+                if (match.score && typeof match.score.a === 'number' && typeof match.score.b === 'number') {
+                    if (match.score.a > match.score.b && isTeamA) {
+                        stats[player.id].wins += 1;
+                    } else if (match.score.b > match.score.a && isTeamB) {
+                        stats[player.id].wins += 1;
+                    }
+                }
 
                 if (isTeamA && match.score && match.score.b === 0) {
                     stats[player.id].cleanSheets += 1;

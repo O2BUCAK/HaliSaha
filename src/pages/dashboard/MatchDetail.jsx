@@ -29,7 +29,7 @@ import {
 
 import TacticalBoard from '../../components/TacticalBoard';
 import ConfirmModal from '../../components/ConfirmModal';
-import VenueLocationPicker from '../../components/VenueLocationPicker';
+import VenueLocationPicker, { sanitizeUrl } from '../../components/VenueLocationPicker';
 import FeeCollectionTracker from '../../components/FeeCollectionTracker';
 import { toTitleCase, stripSenSuffix, formatPlayerDisplayName } from '../../utils';
 
@@ -505,13 +505,17 @@ const MatchDetail = () => {
                 </button>
 
                 {/* Video Link Display (Only if exists and not editing) */}
-                {!isEditing && videoUrls.length > 0 && (
+                {!isEditing && videoUrls.some(url => sanitizeUrl(url)) && (
                     <div style={{ display: 'flex', justifyContent: 'center', gap: '1rem', marginBottom: '2rem', flexWrap: 'wrap' }}>
-                        {videoUrls.map((url, index) => (
-                            <a key={index} href={url} target="_blank" rel="noopener noreferrer" className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                <Video size={18} /> {videoUrls.length > 1 ? `${index + 1}. Maç Videosunu İzle` : 'Maç Videosunu İzle'} <ExternalLink size={14} />
-                            </a>
-                        ))}
+                        {videoUrls.map((url, index) => {
+                            const safeUrl = sanitizeUrl(url);
+                            if (!safeUrl) return null;
+                            return (
+                                <a key={index} href={safeUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                    <Video size={18} /> {videoUrls.length > 1 ? `${index + 1}. Maç Videosunu İzle` : 'Maç Videosunu İzle'} <ExternalLink size={14} />
+                                </a>
+                            );
+                        })}
                     </div>
                 )}
 

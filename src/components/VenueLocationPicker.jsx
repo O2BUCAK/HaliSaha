@@ -460,9 +460,9 @@ const VenueLocationPicker = ({
                         onChange={(e) => onMapsUrlChange && onMapsUrlChange(e.target.value)}
                         style={{ flex: 1 }}
                     />
-                    {mapsUrl && (
+                    {sanitizeUrl(mapsUrl) && (
                         <a
-                            href={mapsUrl}
+                            href={sanitizeUrl(mapsUrl)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="btn btn-secondary"
